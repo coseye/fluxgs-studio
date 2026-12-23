@@ -1,0 +1,18 @@
+[Unit]
+Description=FluxGS Studio Web Service
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/fluxgs-studio
+Environment="FLUXGS_BASE=/opt/fluxgs-studio"
+Environment="FLUXGS_VIEWER_ROOT=/opt/fluxgs-studio/upstream/flux-gs-project"
+Environment="FLUXGS_FLUX_GS_DIR=/opt/fluxgs-studio/upstream/Flux-GS"
+Environment="FLUXGS_COLMAP=/opt/conda/envs/colmap/bin/colmap"
+Environment="FLUXGS_PY_TRAIN=/opt/conda/envs/flux-gs/bin/python"
+ExecStart=/opt/fluxgs-studio/.venv/bin/uvicorn fluxgs_studio.app:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

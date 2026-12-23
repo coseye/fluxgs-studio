@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>FluxGS Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: #101014; color: #eee; margin: 0; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 20px 80px; }
+  h1 { font-size: 28px; margin: 8px 0 2px; }
+  p.sub { color: #9a9aa8; margin: 0 0 20px; }
+  a { color: #7cc4ff; }
+  .drop {
+    border: 2px dashed #3a3a46; border-radius: 14px; padding: 40px 20px; text-align: center;
+    cursor: pointer; background: #16161d; transition: border-color .15s, background .15s;
+  }
+  .drop.drag { border-color: #7cc4ff; background: #1b2130; }
+  .drop input[type=file] { display: none; }
+  .drop .big { font-size: 17px; font-weight: 600; }
+  .drop .small { color: #9a9aa8; font-size: 13px; margin-top: 6px; }
+  .opts { display: flex; gap: 12px; align-items: center; margin-top: 14px; flex-wrap: wrap; justify-content: center; }
+  .opts label { font-size: 14px; color: #bbb; }
+  select, button {
+    background: #23232e; color: #eee; border: 1px solid #3a3a46; border-radius: 8px; padding: 8px 12px; font-size: 14px;
+  }
+  button.primary { background: #2f6fdb; border-color: #2f6fdb; cursor: pointer; font-weight: 600; }
+  button.primary:disabled { opacity: .5; cursor: default; }
+  .hint { font-size: 12px; color: #7a7a88; margin-top: 10px; }
+  .demo { margin-top: 14px; }
+  .card {
+    background: #1a1a22; border-radius: 12px; padding: 16px 18px; margin-top: 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  }
+  .card .title { font-weight: 600; }
+  .card .meta { color: #9a9aa8; font-size: 13px; margin-top: 2px; }
+  .bar { height: 6px; background: #2a2a34; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, #2f6fdb, #7cc4ff); width: 0%; transition: width .5s; }
+  .status-ready { color: #6fd98b; }
+  .status-failed { color: #e07a7a; }
+  .status-queued, .status-processing { color: #e8c66b; }
+  .err { color: #e07a7a; font-size: 13px; margin-top: 6px; white-space: pre-wrap; }
+  .metrics span { display: inline-block; background: #23232e; border-radius: 6px; padding: 3px 8px; font-size: 12px; margin: 2px 4px 0 0; }
+  footer { margin-top: 40px; color: #666; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>FluxGS Studio</h1>
+  <p class="sub">Upload a video (orbit / pan around a subject) &middot; a 3D Gaussian splat scene is built automatically &middot; view it in your browser when ready (~10&ndash;15 min per video).</p>
+
+  <div class="drop" id="drop">
+    <input type="file" id="file" accept="video/*" />
+    <div class="big">Drop a video here, or click to choose</div>
+    <div class="small">MP4 / MOV / MKV / WebM / AVI / M4V &middot; up to 500 MB &middot; up to 3 minutes</div>
+    <div class="opts">
+      <label for="quality">Quality</label>
+      <select id="quality">
+        <option value="draft">Draft (faster, ~10 min)</option>
+        <option value="high">High (best, ~15 min)</option>
+      </select>
+      <button class="primary" id="upload" disabled>Upload</button>
+      <span id="upmsg" style="font-size:13px;color:#9a9aa8"></span>
+    </div>
+    <div class="hint">Tip: slow camera motion around a still subject gives the best results.</div>
+  </div>
+
+  <!-- DEMO_CARD -->
+
+  <div id="jobs"></div>
+
+  <footer>FluxGS Studio &middot; Powered by Flux-GS (Apache-2.0) &amp; COLMAP.</footer>
+</div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+const uploadBtn = document.getElementById('upload');
+const upmsg = document.getElementById('upmsg');
+let selectedFile = null;
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[ch]);
+}
+
+drop.addEventListener('click', (e) => {
+  if (e.target.closest('select, button, label')) return;
+  fileInput.click();
+});
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('drag'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
+drop.addEventListener('drop', e => {
+  e.preventDefault(); drop.classList.remove('drag');
+  if (e.dataTransfer.files.length) selectFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) selectFile(fileInput.files[0]); });
+
+function selectFile(f) {
+  selectedFile = f;
+  uploadBtn.disabled = false;
+  upmsg.textContent = f.name + ' (' + (f.size / 1048576).toFixed(1) + ' MB)';
+}
+
+uploadBtn.addEventListener('click', async () => {
+  if (!selectedFile) return;
+  uploadBtn.disabled = true;
+  upmsg.textContent = 'Uploading...';
+  const fd = new FormData();
+  fd.append('file', selectedFile);
+  fd.append('quality', document.getElementById('quality').value);
+  const r = await fetch('/api/jobs', { method: 'POST', body: fd });
+  const j = await r.json();
+  if (!r.ok) { upmsg.textContent = 'Error: ' + (j.detail || r.status); uploadBtn.disabled = false; return; }
+  upmsg.textContent = 'Job ' + j.id + ' queued.';
+  selectedFile = null;
+  poll();
+});
+
+async function poll() {
+  const r = await fetch('/api/jobs');
+  const { jobs } = await r.json();
+  const wrap = document.getElementById('jobs');
+  wrap.innerHTML = '';
+  if (!jobs.length) return;
+  const h = document.createElement('h2');
+  h.style.fontSize = '18px';
+  h.textContent = 'Jobs';
+  wrap.appendChild(h);
+  for (const j of jobs) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const pct = Math.round((j.progress || 0) * 100);
+    const cls = 'status-' + escapeHtml(j.status);
+    const psnrBadge = (j.metrics && typeof j.metrics.psnr === 'number')
+      ? '<span>PSNR ' + j.metrics.psnr.toFixed(2) + ' dB</span>'
+      : '';
+    card.innerHTML = `
+      <div style="flex:1">
+        <div class="title">${escapeHtml(j.id)} <span class="${cls}">${escapeHtml(j.status)}</span></div>
+        <div class="meta">${escapeHtml(j.message || '')} ${j.quality ? '&middot; ' + escapeHtml(j.quality) : ''}
+          ${j.started ? '&middot; started ' + escapeHtml(new Date(j.started * 1000).toLocaleTimeString()) : ''}</div>
+        <div class="bar"><div style="width:${pct}%"></div></div>
+        <div class="metrics">${psnrBadge}</div>
+        ${j.error ? '<div class="err">' + escapeHtml(j.error) + '</div>' : ''}
+        ${j.viewer_url ? '<div style="margin-top:8px"><a href="' + escapeHtml(j.viewer_url) + '">Open viewer &rarr;</a></div>' : ''}
+      </div>`;
+    wrap.appendChild(card);
+  }
+}
+
+poll();
+setInterval(poll, 3000);
+</script>
+</body>
+</html>

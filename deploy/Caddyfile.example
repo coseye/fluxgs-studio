@@ -1,0 +1,6 @@
+# Example Caddy reverse proxy configuration for FluxGS Studio.
+# Replace <your-domain> with your hostname and protect access with your
+# preferred authentication middleware before exposing to the public internet.
+<your-domain> {
+    reverse_proxy 127.0.0.1:8000
+}

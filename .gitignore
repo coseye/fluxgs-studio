@@ -1,0 +1,30 @@
+# Virtual environments and packaging
+/.venv/
+*.egg-info/
+/dist/
+/build/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Runtime data and cloned upstream trees
+/jobs/
+/upstream/
+
+# Media, geometry, databases, model weights, and WASM binaries
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.m4v
+*.ply
+*.db
+*.pt
+*.pth
+*.wasm
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
